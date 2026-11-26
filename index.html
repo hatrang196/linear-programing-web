@@ -1,0 +1,1036 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="Giải bài toán quy hoạch tuyến tính trực tiếp trên web: phương pháp hình học, đơn hình, Bland và hai pha.">
+<title>LP Solver | Giải Quy hoạch Tuyến tính</title>
+<style>
+  :root {
+    --bg: #f5f6fb;
+    --surface: #ffffff;
+    --surface2: #f0f2fa;
+    --text: #1c2233;
+    --muted: #5d667d;
+    --primary: #4f46e5;
+    --primary-soft: #eceafd;
+    --border: #dfe3f0;
+    --ok: #0f9d6b;
+    --ok-soft: #dcf6ea;
+    --warn: #b7791f;
+    --warn-soft: #fdf1d6;
+    --bad: #d6336c;
+    --bad-soft: #fde2ec;
+    --pivot: #fff1b8;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0e1220;
+      --surface: #171d33;
+      --surface2: #1d2440;
+      --text: #e8ebf7;
+      --muted: #98a2c0;
+      --primary: #8b85ff;
+      --primary-soft: #262d54;
+      --border: #28304f;
+      --ok: #34d399;
+      --ok-soft: #12382e;
+      --warn: #fbbf24;
+      --warn-soft: #3b2f10;
+      --bad: #fb7185;
+      --bad-soft: #3d1a27;
+      --pivot: #5a4b13;
+    }
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.55;
+  }
+  .container { max-width: 980px; margin: 0 auto; padding: 0 18px; }
+  header.nav { border-bottom: 1px solid var(--border); background: var(--surface); }
+  header.nav .container { display: flex; align-items: center; justify-content: space-between; height: 58px; }
+  .logo { font-weight: 800; font-size: 1.15rem; }
+  .logo span { color: var(--primary); }
+  .tagline { color: var(--muted); font-size: .9rem; }
+
+  .intro { padding: 34px 0 10px; }
+  .intro h1 { font-size: clamp(1.6rem, 4vw, 2.3rem); line-height: 1.2; margin-bottom: 8px; }
+  .intro h1 em { font-style: normal; color: var(--primary); }
+  .intro p { color: var(--muted); max-width: 680px; }
+
+  .card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 14px; padding: 22px; margin: 18px 0;
+  }
+  .card h2 { font-size: 1.15rem; margin-bottom: 14px; }
+  .card h3 { font-size: .95rem; margin: 18px 0 8px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
+  .card h3:first-of-type { margin-top: 4px; }
+
+  label.field { display: flex; flex-direction: column; gap: 4px; font-size: .85rem; color: var(--muted); }
+  .settings { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-end; }
+  input.num, input.int, select {
+    font: inherit; color: var(--text); background: var(--bg);
+    border: 1px solid var(--border); border-radius: 8px; padding: 7px 9px;
+  }
+  input.num { width: 74px; text-align: center; }
+  input.int { width: 80px; }
+  input:focus, select:focus { outline: 2px solid var(--primary); outline-offset: 1px; }
+  input.invalid { border-color: var(--bad); background: var(--bad-soft); }
+
+  .expr { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .expr .op { color: var(--muted); }
+  .expr .idx { width: 22px; color: var(--muted); font-size: .9rem; }
+  .signs { display: flex; flex-wrap: wrap; gap: 12px; }
+  .sign { display: flex; align-items: center; gap: 6px; }
+
+  .methods { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+  .chip { cursor: pointer; display: block; }
+  .chip input { position: absolute; opacity: 0; pointer-events: none; }
+  .chip > span {
+    display: block; border: 1px solid var(--border); border-radius: 12px;
+    padding: 12px 14px; background: var(--bg); height: 100%;
+  }
+  .chip b { display: block; }
+  .chip small { color: var(--muted); display: block; font-size: .82rem; }
+  .chip em {
+    font-style: normal; font-size: .72rem; font-weight: 700; color: var(--primary);
+    background: var(--primary-soft); border-radius: 6px; padding: 1px 8px; display: inline-block; margin-top: 6px;
+  }
+  .chip input:checked + span { border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary-soft); background: var(--primary-soft); }
+  .chip input:focus-visible + span { outline: 2px solid var(--primary); }
+  .chip.disabled { cursor: not-allowed; opacity: .45; }
+  .hint { color: var(--muted); font-size: .88rem; margin-top: 10px; }
+
+  .actions { display: flex; gap: 10px; margin-top: 20px; flex-wrap: wrap; }
+  button {
+    font: inherit; cursor: pointer; border-radius: 10px; padding: 11px 24px;
+    font-weight: 600; border: 1px solid var(--primary); background: transparent; color: var(--primary);
+  }
+  button.primary { background: var(--primary); color: #fff; }
+  button:hover { filter: brightness(1.08); }
+  .error {
+    margin-top: 14px; padding: 10px 14px; border-radius: 10px;
+    background: var(--bad-soft); color: var(--bad); font-size: .92rem;
+  }
+
+  pre.plain {
+    background: var(--surface2); border-radius: 10px; padding: 14px 16px; overflow-x: auto;
+    font-family: "SF Mono", Consolas, monospace; font-size: .88rem; line-height: 1.7; white-space: pre-wrap;
+  }
+  .status {
+    display: inline-block; padding: 5px 14px; border-radius: 999px; font-weight: 700; font-size: .92rem; margin-bottom: 10px;
+  }
+  .status.ok { background: var(--ok-soft); color: var(--ok); }
+  .status.warn { background: var(--warn-soft); color: var(--warn); }
+  .status.bad { background: var(--bad-soft); color: var(--bad); }
+  .sol { display: flex; flex-wrap: wrap; gap: 10px; margin: 8px 0; }
+  .sol > div { background: var(--surface2); border-radius: 10px; padding: 8px 16px; display: flex; gap: 10px; align-items: baseline; }
+  .sol span { color: var(--muted); }
+  .sol b { font-size: 1.1rem; }
+  .zval { font-size: 1.15rem; margin-top: 8px; }
+  .zval b { color: var(--primary); }
+  .formula { background: var(--surface2); border-radius: 10px; padding: 8px 14px; margin: 8px 0; font-family: "SF Mono", Consolas, monospace; font-size: .9rem; overflow-x: auto; }
+
+  .step { margin-bottom: 20px; }
+  .step h4 { font-size: .95rem; margin-bottom: 4px; }
+  .step .note { color: var(--muted); font-size: .88rem; margin-bottom: 6px; }
+  .tbl-wrap { overflow-x: auto; }
+  table.tab, table.simple { border-collapse: collapse; font-size: .88rem; min-width: 100%; }
+  table.tab th, table.tab td, table.simple th, table.simple td {
+    border: 1px solid var(--border); padding: 6px 10px; text-align: right; white-space: nowrap;
+  }
+  table.tab th, table.simple th { background: var(--surface2); }
+  table.tab td:first-child, table.tab th:first-child { text-align: left; font-weight: 600; background: var(--surface2); }
+  table.tab tr.zrow td { background: var(--primary-soft); }
+  table.tab th.enter { background: var(--primary-soft); color: var(--primary); }
+  table.tab tr.leave td:first-child { color: var(--primary); }
+  table.tab td.pivot { background: var(--pivot); font-weight: 700; }
+  table.simple tr.best td { background: var(--ok-soft); font-weight: 700; }
+
+  .chart-wrap { width: 100%; margin-top: 14px; }
+  canvas { border: 1px solid var(--border); border-radius: 12px; display: block; max-width: 100%; }
+  .legend { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 10px; font-size: .86rem; color: var(--muted); }
+  .legend i { display: inline-block; width: 14px; height: 4px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
+  .legend i.dot { width: 10px; height: 10px; border-radius: 50%; }
+  .legend i.box { width: 14px; height: 10px; border-radius: 2px; opacity: .5; }
+
+  details.help { margin-top: 14px; color: var(--muted); font-size: .9rem; }
+  details.help summary { cursor: pointer; color: var(--primary); font-weight: 600; }
+  details.help ul { margin: 8px 0 0 20px; }
+  footer { border-top: 1px solid var(--border); padding: 24px 0; margin-top: 30px; text-align: center; color: var(--muted); font-size: .88rem; }
+</style>
+</head>
+<body>
+
+<header class="nav">
+  <div class="container">
+    <div class="logo">LP<span>Solver</span></div>
+    <div class="tagline">Quy hoạch tuyến tính trực tuyến</div>
+  </div>
+</header>
+
+<main class="container">
+  <div class="intro">
+    <h1>Giải bài toán <em>quy hoạch tuyến tính</em> ngay trên web</h1>
+    <p>Nhập hàm mục tiêu và các ràng buộc, chọn phương pháp rồi xem từng bước biến đổi bảng từ vựng cho đến nghiệm tối ưu. Mọi phép tính chạy ngay trong trình duyệt của bạn.</p>
+  </div>
+
+  <section class="card" id="inputCard">
+    <h2>1. Nhập bài toán</h2>
+
+    <div class="settings">
+      <label class="field">Số biến (2–8)
+        <input id="nVars" class="int" type="number" min="2" max="8" value="2">
+      </label>
+      <label class="field">Số ràng buộc (1–10)
+        <input id="nCons" class="int" type="number" min="1" max="10" value="2">
+      </label>
+      <label class="field">Loại bài toán
+        <select id="type">
+          <option value="max">Tối đa (max)</option>
+          <option value="min">Tối thiểu (min)</option>
+        </select>
+      </label>
+      <label class="field">Nạp ví dụ
+        <select id="examples"><option value="">— Chọn ví dụ —</option></select>
+      </label>
+    </div>
+
+    <h3>Hàm mục tiêu</h3>
+    <div id="objective"></div>
+
+    <h3>Ràng buộc</h3>
+    <div id="constraints"></div>
+
+    <h3>Ràng buộc dấu của biến</h3>
+    <div id="signs" class="signs"></div>
+
+    <details class="help">
+      <summary>Hướng dẫn nhập</summary>
+      <ul>
+        <li>Ô để trống được hiểu là 0. Có thể nhập phân số dạng <code>1/2</code>.</li>
+        <li>Ràng buộc dấu: <b>≥ 0</b> (mặc định), <b>≤ 0</b> hoặc <b>tự do</b>.</li>
+        <li>Ràng buộc dấu "=" sẽ được tách thành hai ràng buộc ≤ và ≥ khi chuẩn hóa, nên bài toán có b &lt; 0 và cần phương pháp hai pha.</li>
+        <li>Hàng Z′ trong bảng từ vựng là hàm mục tiêu của bài toán min sau chuẩn hóa (với bài toán max thì Z′ = −Z).</li>
+      </ul>
+    </details>
+
+    <h2 style="margin-top:26px">2. Chọn phương pháp</h2>
+    <div id="methods" class="methods"></div>
+    <p id="methodHint" class="hint"></p>
+
+    <div class="actions">
+      <button id="solveBtn" class="primary" type="button">Giải bài toán</button>
+      <button id="resetBtn" type="button">Xóa dữ liệu</button>
+    </div>
+    <div id="error" class="error" hidden></div>
+  </section>
+
+  <div id="results"></div>
+</main>
+
+<footer>
+  <div class="container">LP Solver · Đồ án giải bài toán quy hoạch tuyến tính · Chạy hoàn toàn trên trình duyệt</div>
+</footer>
+
+<!-- ========================= CORE: bộ giải (không dùng DOM) ========================= -->
+<script id="core">
+const EPS = 1e-9;
+const range = n => Array.from({ length: n }, (_, i) => i);
+const dot = (a, b) => a.reduce((s, v, i) => s + v * b[i], 0);
+const norm = a => Math.sqrt(dot(a, a));
+const sub = (a, b) => a.map((v, i) => v - b[i]);
+
+function fmt(x, d = 4) {
+  if (!isFinite(x)) return x > 0 ? '+∞' : '−∞';
+  if (Math.abs(x) < 1e-9) return '0';
+  let s = x.toFixed(d);
+  if (s.indexOf('.') >= 0) s = s.replace(/\.?0+$/, '');
+  if (s === '-0') s = '0';
+  return s;
+}
+
+function parseNum(str) {
+  const s = String(str).trim().replace(',', '.');
+  if (s === '') return 0;
+  if (/^[+-]?(\d+\.?\d*|\.\d+)\/[+-]?(\d+\.?\d*|\.\d+)$/.test(s)) {
+    const parts = s.split('/');
+    const d = parseFloat(parts[1]);
+    return d === 0 ? NaN : parseFloat(parts[0]) / d;
+  }
+  if (/^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(s)) return parseFloat(s);
+  return NaN;
+}
+
+function linExpr(coefs, names) {
+  let out = '';
+  coefs.forEach((c, j) => {
+    if (Math.abs(c) < 1e-10) return;
+    const a = Math.abs(c);
+    const term = (Math.abs(a - 1) < 1e-12 ? '' : fmt(a)) + names[j];
+    if (out === '') out = (c < 0 ? '−' : '') + term;
+    else out += (c < 0 ? ' − ' : ' + ') + term;
+  });
+  return out || '0';
+}
+
+/* Chuẩn hóa: min c'x, Ax <= b, x >= 0 (có xử lý biến tự do / không dương) */
+function standardize(p) {
+  const n = p.c.length, m = p.A.length;
+  const cs = p.type === 'max' ? p.c.map(v => -v) : p.c.slice();
+  const names = [], cNew = [], cols = [], trans = [], map = [];
+  const partnerPairs = [];
+  for (let i = 0; i < n; i++) {
+    const col = p.A.map(r => r[i]);
+    if (p.vt[i] === 'free') {
+      names.push(`x${i + 1}⁺`, `x${i + 1}⁻`);
+      map.push({ kind: 'free', p: cNew.length, q: cNew.length + 1 });
+      partnerPairs.push([cNew.length, cNew.length + 1]);
+      cNew.push(cs[i], -cs[i]);
+      cols.push(col, col.map(v => -v));
+      trans.push(`Đặt x${i + 1} = x${i + 1}⁺ − x${i + 1}⁻  (x${i + 1}⁺, x${i + 1}⁻ ≥ 0)`);
+    } else if (p.vt[i] === '<=') {
+      names.push(`y${i + 1}`);
+      map.push({ kind: 'neg', p: cNew.length });
+      cNew.push(-cs[i]);
+      cols.push(col.map(v => -v));
+      trans.push(`Đặt y${i + 1} = −x${i + 1}  (y${i + 1} ≥ 0)`);
+    } else {
+      names.push(`x${i + 1}`);
+      map.push({ kind: 'pos', p: cNew.length });
+      cNew.push(cs[i]);
+      cols.push(col);
+    }
+  }
+  const nStd = cNew.length;
+  const partner = new Array(nStd).fill(-1);
+  partnerPairs.forEach(([a, b]) => { partner[a] = b; partner[b] = a; });
+  const A1 = [], b1 = [];
+  for (let r = 0; r < m; r++) {
+    const row = cols.map(col => col[r]);
+    if (p.ops[r] === '<=') { A1.push(row); b1.push(p.b[r]); }
+    else if (p.ops[r] === '>=') { A1.push(row.map(v => -v)); b1.push(-p.b[r]); }
+    else { A1.push(row); b1.push(p.b[r]); A1.push(row.map(v => -v)); b1.push(-p.b[r]); }
+  }
+  const mapBack = xs => map.map(mp =>
+    mp.kind === 'free' ? xs[mp.p] - xs[mp.q] : mp.kind === 'neg' ? -xs[mp.p] : xs[mp.p]);
+  return { c: cNew, A: A1, b: b1, names, nStd, m: A1.length, trans, partner, mapBack };
+}
+
+function describeStd(std, type) {
+  const lines = [];
+  std.trans.forEach(t => lines.push(t));
+  if (std.trans.length) lines.push('');
+  lines.push(`min Z′ = ${linExpr(std.c, std.names)}` + (type === 'max' ? '      (Z′ = −Z)' : '      (Z′ = Z)'));
+  lines.push('Ràng buộc:');
+  std.A.forEach((row, i) => lines.push(`  ${i + 1}. ${linExpr(row, std.names)} ≤ ${fmt(std.b[i])}`));
+  lines.push(`Ràng buộc dấu: ${std.names.join(', ')} ≥ 0`);
+  return lines;
+}
+
+/* ----- Bảng đơn hình: hàng 0 = [-z, chi phí rút gọn...], hàng i = [rhs, hệ số...] ----- */
+const copyT = T => T.map(r => r.slice());
+
+function pivotT(T, r, c) {
+  const pv = T[r][c];
+  for (let j = 0; j < T[r].length; j++) T[r][j] /= pv;
+  for (let i = 0; i < T.length; i++) {
+    if (i === r) continue;
+    const f = T[i][c];
+    if (f === 0) continue;
+    for (let j = 0; j < T[i].length; j++) {
+      T[i][j] -= f * T[r][j];
+      if (Math.abs(T[i][j]) < 1e-12) T[i][j] = 0;
+    }
+  }
+}
+
+function snap(S, kind, enter, leave, ratios, note) {
+  if (!S.record) return;
+  S.steps.push({
+    label: S.label, idx: ++S.count, kind, enter, leave, ratios, note,
+    T: copyT(S.T), basis: S.basis.slice(), names: S.names.slice()
+  });
+}
+
+function runSimplex(S) {
+  const T = S.T, basis = S.basis;
+  let iter = 0, rule = S.rule;
+  while (true) {
+    iter++;
+    if (iter > 300) rule = 'bland';
+    if (iter > 5000) return { status: 'cycle' };
+    const m = T.length - 1, N = T[0].length - 1;
+    let enter = -1;
+    if (rule === 'bland') {
+      for (let j = 1; j <= N; j++) if (T[0][j] < -EPS) { enter = j; break; }
+    } else {
+      let best = -EPS;
+      for (let j = 1; j <= N; j++) if (T[0][j] < best) { best = T[0][j]; enter = j; }
+    }
+    if (enter < 0) {
+      snap(S, 'optimal', -1, -1, null, 'Không còn hệ số âm ở hàng Z′ ⇒ đã tối ưu.');
+      return { status: 'optimal' };
+    }
+    let leave = -1, minR = Infinity;
+    const ratios = new Array(m).fill(null);
+    for (let i = 1; i <= m; i++) {
+      const a = T[i][enter];
+      if (a > EPS) {
+        const r = T[i][0] / a;
+        ratios[i - 1] = { num: T[i][0], den: a, r };
+        if (r < minR - EPS || (rule === 'bland' && Math.abs(r - minR) <= EPS && leave > 0 && basis[i - 1] < basis[leave - 1])) {
+          minR = r; leave = i;
+        }
+      }
+    }
+    if (leave < 0) {
+      snap(S, 'unbounded', enter, -1, ratios,
+        `Cột của biến vào ${S.names[enter - 1]} không có phần tử dương ⇒ bài toán không giới nội.`);
+      return { status: 'unbounded' };
+    }
+    snap(S, 'step', enter, leave, ratios,
+      `Biến vào: ${S.names[enter - 1]}, biến ra: ${S.names[basis[leave - 1]]}` + (rule === 'bland' ? '  (quy tắc Bland)' : ''));
+    pivotT(T, leave, enter);
+    basis[leave - 1] = enter - 1;
+  }
+}
+
+function extract(std, T, basis) {
+  const xs = new Array(std.nStd).fill(0);
+  basis.forEach((bj, i) => { if (bj < std.nStd) xs[bj] = T[i + 1][0]; });
+  return xs;
+}
+
+function twoPhase(std, record) {
+  const { c, A, b, nStd, m } = std;
+  const steps = [];
+  const negRows = range(m).filter(i => b[i] < -EPS);
+  const k = negRows.length;
+  const baseNames = std.names.concat(range(m).map(i => `w${i + 1}`));
+  const names = baseNames.concat(range(k).map(i => `a${i + 1}`));
+  const N = nStd + m + k;
+  const T = [new Array(N + 1).fill(0)];
+  const basis = [];
+  let art = 0;
+  for (let i = 0; i < m; i++) {
+    const isNeg = b[i] < -EPS, s = isNeg ? -1 : 1;
+    const row = new Array(N + 1).fill(0);
+    row[0] = s * b[i];
+    for (let j = 0; j < nStd; j++) row[1 + j] = s * A[i][j];
+    row[1 + nStd + i] = s;
+    if (isNeg) { row[1 + nStd + m + art] = 1; basis.push(nStd + m + art); art++; }
+    else basis.push(nStd + i);
+    T.push(row);
+  }
+  const S = { T, basis, names, steps, record, rule: 'dantzig', label: 'Pha 1', count: 0 };
+
+  if (k > 0) {
+    for (let t = 0; t < k; t++) T[0][1 + nStd + m + t] = 1;
+    for (let i = 0; i < m; i++) {
+      if (basis[i] >= nStd + m) for (let j = 0; j <= N; j++) T[0][j] -= T[i + 1][j];
+    }
+    const r1 = runSimplex(S);
+    if (r1.status === 'cycle') return { status: 'cycle', steps };
+    const w = -T[0][0];
+    if (w > 1e-7) {
+      snap(S, 'info', -1, -1, null, `Giá trị tối ưu của pha 1 là ${fmt(w)} > 0 ⇒ không có nghiệm khả thi, bài toán vô nghiệm.`);
+      return { status: 'infeasible', steps };
+    }
+    let notes = [];
+    for (let i = basis.length - 1; i >= 0; i--) {
+      if (basis[i] >= nStd + m) {
+        let jj = -1;
+        for (let j = 0; j < nStd + m; j++) if (Math.abs(T[i + 1][j + 1]) > 1e-8) { jj = j; break; }
+        if (jj >= 0) {
+          notes.push(`Đưa biến giả ${names[basis[i]]} ra khỏi cơ sở bằng cách xoay vào ${names[jj]}.`);
+          pivotT(T, i + 1, jj + 1);
+          basis[i] = jj;
+        } else {
+          notes.push(`Ràng buộc ${i + 1} (bảng hiện tại) thừa nên được loại bỏ.`);
+          T.splice(i + 1, 1);
+          basis.splice(i, 1);
+        }
+      }
+    }
+    for (const row of T) row.length = 1 + nStd + m;
+    S.names = baseNames;
+    snap(S, 'info', -1, -1, null, 'Kết thúc pha 1 với Z₁ = 0: loại bỏ các biến giả.' + (notes.length ? ' ' + notes.join(' ') : ''));
+    S.label = 'Pha 2';
+  } else {
+    S.label = 'Pha 2 (không cần pha 1 vì mọi b ≥ 0)';
+  }
+
+  S.count = 0;
+  const N2 = nStd + m;
+  T[0] = new Array(N2 + 1).fill(0);
+  for (let j = 0; j < nStd; j++) T[0][1 + j] = c[j];
+  for (let i = 0; i < basis.length; i++) {
+    const f = T[0][basis[i] + 1];
+    if (f !== 0) for (let j = 0; j <= N2; j++) T[0][j] -= f * T[i + 1][j];
+  }
+  const r2 = runSimplex(S);
+  return { status: r2.status, steps, T, basis };
+}
+
+function solveStd(std, method, record) {
+  if (method === 'two') return twoPhase(std, record);
+  const { c, A, b, nStd, m } = std;
+  const steps = [];
+  if (b.some(v => v < -EPS)) {
+    return { status: 'invalid', steps, message: 'Phương pháp này yêu cầu mọi vế phải b ≥ 0 sau khi chuẩn hóa. Hãy dùng phương pháp hai pha.' };
+  }
+  const names = std.names.concat(range(m).map(i => `w${i + 1}`));
+  const T = [[0, ...c, ...new Array(m).fill(0)]];
+  const basis = [];
+  for (let i = 0; i < m; i++) {
+    const e = new Array(m).fill(0); e[i] = 1;
+    T.push([b[i], ...A[i], ...e]);
+    basis.push(nStd + i);
+  }
+  const S = { T, basis, names, steps, record, rule: method === 'bland' ? 'bland' : 'dantzig',
+              label: method === 'bland' ? 'Bland' : 'Đơn hình', count: 0 };
+  const r = runSimplex(S);
+  return { status: r.status, steps, T, basis };
+}
+
+/* Tìm nghiệm tối ưu thay thế (vô số nghiệm) */
+function findAlternative(std, T, basis) {
+  const N = T[0].length - 1;
+  const x = std.mapBack(extract(std, T, basis));
+  for (let j = 0; j < N; j++) {
+    if (basis.includes(j)) continue;
+    if (Math.abs(T[0][j + 1]) > 1e-8) continue;
+    if (j < std.nStd && std.partner[j] >= 0 && basis.includes(std.partner[j])) continue;
+    let row = -1, minR = Infinity;
+    for (let i = 1; i < T.length; i++) {
+      const a = T[i][j + 1];
+      if (a > EPS) { const r = T[i][0] / a; if (r < minR - EPS) { minR = r; row = i; } }
+    }
+    if (row < 0) {
+      const dir = new Array(std.nStd).fill(0);
+      if (j < std.nStd) dir[j] = 1;
+      basis.forEach((bj, i) => { if (bj < std.nStd) dir[bj] -= T[i + 1][j + 1]; });
+      const d = std.mapBack(dir);
+      if (norm(d) > 1e-7) return { type: 'ray', d };
+      continue;
+    }
+    if (minR > 1e-7) {
+      const T2 = copyT(T), b2 = basis.slice();
+      pivotT(T2, row, j + 1);
+      b2[row - 1] = j;
+      const x2 = std.mapBack(extract(std, T2, b2));
+      if (norm(sub(x2, x)) > 1e-7) return { type: 'segment', x2 };
+    }
+  }
+  return null;
+}
+
+function feasiblePoint(p, pt, tol) {
+  for (let i = 0; i < p.A.length; i++) {
+    const v = p.A[i][0] * pt[0] + p.A[i][1] * pt[1], op = p.ops[i];
+    if (op === '<=' && v > p.b[i] + tol) return false;
+    if (op === '>=' && v < p.b[i] - tol) return false;
+    if (op === '=' && Math.abs(v - p.b[i]) > tol) return false;
+  }
+  for (let k = 0; k < 2; k++) {
+    if (p.vt[k] === '>=' && pt[k] < -tol) return false;
+    if (p.vt[k] === '<=' && pt[k] > tol) return false;
+  }
+  return true;
+}
+
+function solveGeometric(p, std) {
+  const r = solveStd(std, 'two', false);
+  const res = { method: 'geo', std, steps: [], status: r.status };
+  const lines = [];
+  p.A.forEach((row, i) => {
+    if (Math.abs(row[0]) > EPS || Math.abs(row[1]) > EPS) lines.push({ a: row, b: p.b[i] });
+  });
+  if (p.vt[0] !== 'free') lines.push({ a: [1, 0], b: 0 });
+  if (p.vt[1] !== 'free') lines.push({ a: [0, 1], b: 0 });
+  const allPts = [], vertices = [], seen = new Set();
+  for (let i = 0; i < lines.length; i++) {
+    for (let j = i + 1; j < lines.length; j++) {
+      const [a11, a12] = lines[i].a, [a21, a22] = lines[j].a;
+      const det = a11 * a22 - a12 * a21;
+      if (Math.abs(det) < 1e-12) continue;
+      const x = (lines[i].b * a22 - a12 * lines[j].b) / det;
+      const y = (a11 * lines[j].b - lines[i].b * a21) / det;
+      allPts.push([x, y]);
+      if (feasiblePoint(p, [x, y], 1e-7)) {
+        const key = x.toFixed(6) + '|' + y.toFixed(6);
+        if (!seen.has(key)) { seen.add(key); vertices.push({ pt: [x, y], Z: dot(p.c, [x, y]) }); }
+      }
+    }
+  }
+  res.geo = { vertices, allPts, lines };
+  if (r.status === 'optimal') {
+    const xS = std.mapBack(extract(std, r.T, r.basis)), zS = dot(p.c, xS);
+    let useV = vertices.length > 0, best = null;
+    if (useV) {
+      const zs = vertices.map(v => v.Z);
+      best = p.type === 'max' ? Math.max(...zs) : Math.min(...zs);
+      if (Math.abs(best - zS) > 1e-6 * (1 + Math.abs(zS))) useV = false;
+    }
+    if (useV) {
+      const opt = vertices.filter(v => Math.abs(v.Z - best) <= 1e-6 * (1 + Math.abs(best)))
+        .sort((a, b) => a.pt[0] - b.pt[0] || a.pt[1] - b.pt[1]);
+      res.x = opt[0].pt.slice(); res.Z = best;
+      if (opt.length >= 2) res.alt = { type: 'segment', x2: opt[opt.length - 1].pt.slice() };
+      else {
+        const alt = findAlternative(std, r.T, r.basis);
+        if (alt && alt.type === 'ray') res.alt = alt;
+      }
+    } else {
+      res.x = xS; res.Z = zS;
+      const alt = findAlternative(std, r.T, r.basis);
+      if (alt) res.alt = alt;
+    }
+  }
+  return res;
+}
+
+function solveProblem(p, method) {
+  const std = standardize(p);
+  if (method === 'geo') return solveGeometric(p, std);
+  const r = solveStd(std, method, true);
+  const out = { method, std, steps: r.steps, status: r.status, message: r.message };
+  if (r.status === 'optimal') {
+    out.x = std.mapBack(extract(std, r.T, r.basis));
+    out.Z = dot(p.c, out.x);
+    const alt = findAlternative(std, r.T, r.basis);
+    if (alt) out.alt = alt;
+  }
+  return out;
+}
+
+/* Gợi ý phương pháp theo số biến và dấu của b (sau chuẩn hóa) */
+function methodAvailability(p, std) {
+  const n = p.c.length;
+  const hasNeg = std.b.some(v => v < -EPS);
+  const hasZero = !hasNeg && std.b.some(v => Math.abs(v) < EPS);
+  const avail = { geo: n === 2, simplex: !hasNeg, bland: !hasNeg, two: true };
+  let rec;
+  if (n === 2) rec = hasNeg ? ['geo', 'two'] : hasZero ? ['geo', 'bland'] : ['geo', 'simplex', 'bland'];
+  else rec = hasNeg ? ['two'] : hasZero ? ['bland'] : ['simplex', 'bland'];
+  return { avail, rec, hasNeg, hasZero };
+}
+</script>
+
+<!-- ========================= UI ========================= -->
+<script id="ui">
+const $ = id => document.getElementById(id);
+const cur = { n: 2, m: 2 };
+let selectedMethod = null;
+let lastGeo = null;
+
+const METHODS = [
+  { id: 'geo', name: 'Hình học', desc: 'Chỉ cho bài toán 2 biến, có đồ thị miền khả thi' },
+  { id: 'simplex', name: 'Đơn hình', desc: 'Cần mọi vế phải b ≥ 0' },
+  { id: 'bland', name: 'Bland', desc: 'Quy tắc chống xoay vòng, cần b ≥ 0' },
+  { id: 'two', name: 'Hai pha', desc: 'Dùng được cho mọi bài toán, kể cả b < 0' }
+];
+const METHOD_TITLE = { geo: 'Phương pháp hình học', simplex: 'Phương pháp đơn hình', bland: 'Phương pháp Bland', two: 'Phương pháp hai pha' };
+
+const EXAMPLES = [
+  { name: 'Nghiệm tối ưu duy nhất (2 biến)', type: 'max', c: ['3', '2'], A: [['1', '1'], ['1', '3']], ops: ['<=', '<='], b: ['4', '6'], vt: ['>=', '>='] },
+  { name: 'Vô số nghiệm tối ưu', type: 'max', c: ['1', '1'], A: [['1', '1'], ['1', '0'], ['0', '1']], ops: ['<=', '<=', '<='], b: ['4', '3', '3'], vt: ['>=', '>='] },
+  { name: 'Có vế phải âm (hai pha)', type: 'min', c: ['2', '3'], A: [['1', '1'], ['1', '3']], ops: ['>=', '>='], b: ['4', '6'], vt: ['>=', '>='] },
+  { name: 'Bài toán vô nghiệm', type: 'max', c: ['1', '1'], A: [['1', '1'], ['1', '1']], ops: ['<=', '>='], b: ['2', '5'], vt: ['>=', '>='] },
+  { name: 'Bài toán không giới nội', type: 'max', c: ['1', '1'], A: [['1', '-1'], ['-1', '1']], ops: ['<=', '<='], b: ['2', '3'], vt: ['>=', '>='] },
+  { name: 'Có biến tự do', type: 'max', c: ['1', '2'], A: [['1', '1'], ['-1', '1'], ['0', '1']], ops: ['<=', '<=', '<='], b: ['5', '3', '4'], vt: ['free', '>='] },
+  { name: '3 biến (đơn hình)', type: 'max', c: ['3', '2', '4'], A: [['1', '1', '2'], ['2', '0', '3'], ['2', '1', '3']], ops: ['<=', '<=', '<='], b: ['4', '5', '7'], vt: ['>=', '>=', '>='] }
+];
+
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, isNaN(v) ? lo : v));
+
+function numInput(id, val) {
+  return `<input id="${id}" class="num" type="text" inputmode="decimal" placeholder="0" autocomplete="off" value="${val}">`;
+}
+
+function buildForm(st, n, m) {
+  cur.n = n; cur.m = m;
+  let h = '<div class="expr"><strong>Z =</strong>';
+  for (let j = 0; j < n; j++) {
+    h += (j ? '<span class="op">+</span>' : '') + numInput(`c_${j}`, st.c[j] ?? '') + `<span>x<sub>${j + 1}</sub></span>`;
+  }
+  $('objective').innerHTML = h + '</div>';
+
+  h = '';
+  for (let i = 0; i < m; i++) {
+    h += `<div class="expr"><span class="idx">${i + 1}.</span>`;
+    for (let j = 0; j < n; j++) {
+      h += (j ? '<span class="op">+</span>' : '') + numInput(`a_${i}_${j}`, st.A[i]?.[j] ?? '') + `<span>x<sub>${j + 1}</sub></span>`;
+    }
+    h += `<select id="op_${i}"><option value="<=">≤</option><option value=">=">≥</option><option value="=">=</option></select>`;
+    h += numInput(`b_${i}`, st.b[i] ?? '') + '</div>';
+  }
+  $('constraints').innerHTML = h;
+
+  h = '';
+  for (let j = 0; j < n; j++) {
+    h += `<label class="sign">x<sub>${j + 1}</sub><select id="vt_${j}"><option value=">=">≥ 0</option><option value="<=">≤ 0</option><option value="free">tự do</option></select></label>`;
+  }
+  $('signs').innerHTML = h;
+  for (let i = 0; i < m; i++) $(`op_${i}`).value = st.ops[i] ?? '<=';
+  for (let j = 0; j < n; j++) $(`vt_${j}`).value = st.vt[j] ?? '>=';
+}
+
+function captureState() {
+  const st = { c: [], A: [], ops: [], b: [], vt: [] };
+  for (let j = 0; j < cur.n; j++) { st.c[j] = $(`c_${j}`).value; st.vt[j] = $(`vt_${j}`).value; }
+  for (let i = 0; i < cur.m; i++) {
+    st.A[i] = [];
+    for (let j = 0; j < cur.n; j++) st.A[i][j] = $(`a_${i}_${j}`).value;
+    st.ops[i] = $(`op_${i}`).value;
+    st.b[i] = $(`b_${i}`).value;
+  }
+  return st;
+}
+
+function readProblem(mark) {
+  const bad = [];
+  const num = (id, label) => {
+    const el = $(id), v = parseNum(el.value);
+    if (isNaN(v)) { bad.push(label); if (mark) el.classList.add('invalid'); }
+    else el.classList.remove('invalid');
+    return v;
+  };
+  const p = { type: $('type').value, c: [], A: [], ops: [], b: [], vt: [] };
+  for (let j = 0; j < cur.n; j++) { p.c.push(num(`c_${j}`, `hệ số c${j + 1}`)); p.vt.push($(`vt_${j}`).value); }
+  for (let i = 0; i < cur.m; i++) {
+    const row = [];
+    for (let j = 0; j < cur.n; j++) row.push(num(`a_${i}_${j}`, `ràng buộc ${i + 1}, x${j + 1}`));
+    p.A.push(row);
+    p.ops.push($(`op_${i}`).value);
+    p.b.push(num(`b_${i}`, `vế phải ràng buộc ${i + 1}`));
+  }
+  if (bad.length) throw new Error('Giá trị không hợp lệ ở: ' + bad.join('; ') + '. Hãy nhập số (có thể dạng phân số như 1/2).');
+  return p;
+}
+
+function refreshMethods() {
+  let p;
+  try { p = readProblem(false); } catch (e) {
+    $('methods').innerHTML = '';
+    $('methodHint').textContent = 'Hoàn tất nhập số hợp lệ để xem phương pháp gợi ý.';
+    return;
+  }
+  const std = standardize(p);
+  const info = methodAvailability(p, std);
+  if (!selectedMethod || !info.avail[selectedMethod]) selectedMethod = info.rec[0];
+  let h = '';
+  METHODS.forEach(m => {
+    const ok = info.avail[m.id];
+    const rec = info.rec.includes(m.id);
+    h += `<label class="chip${ok ? '' : ' disabled'}"><input type="radio" name="method" value="${m.id}" ${ok ? '' : 'disabled'} ${selectedMethod === m.id ? 'checked' : ''}>` +
+         `<span><b>${m.name}</b><small>${m.desc}</small>${rec ? '<em>Gợi ý</em>' : ''}</span></label>`;
+  });
+  $('methods').innerHTML = h;
+  let hint = '';
+  if (info.hasNeg) hint = 'Sau chuẩn hóa có vế phải b < 0 nên đơn hình và Bland chưa dùng được.';
+  else if (info.hasZero) hint = 'Sau chuẩn hóa có vế phải b = 0 (có thể suy biến), nên ưu tiên phương pháp Bland.';
+  else hint = 'Sau chuẩn hóa mọi vế phải b > 0.';
+  if (p.c.length !== 2) hint += ' Phương pháp hình học chỉ dành cho bài toán 2 biến.';
+  $('methodHint').textContent = hint;
+}
+
+/* ---------- Hiển thị kết quả ---------- */
+const vecStr = v => '(' + v.map(a => fmt(a)).join(', ') + ')';
+const chip = (cls, t) => `<span class="status ${cls}">${t}</span>`;
+
+function tableauHTML(s) {
+  const T = s.T;
+  let h = '<div class="tbl-wrap"><table class="tab"><thead><tr><th>Cơ sở</th>';
+  s.names.forEach((nm, j) => { h += `<th class="${s.enter === j + 1 ? 'enter' : ''}">${nm}</th>`; });
+  h += '<th>RHS</th>' + (s.ratios ? '<th>Tỉ lệ b/a</th>' : '') + '</tr></thead><tbody>';
+  h += '<tr class="zrow"><td>Z′</td>';
+  for (let j = 1; j < T[0].length; j++) h += `<td>${fmt(T[0][j], 3)}</td>`;
+  h += `<td>${fmt(-T[0][0], 3)}</td>` + (s.ratios ? '<td></td>' : '') + '</tr>';
+  for (let i = 1; i < T.length; i++) {
+    h += `<tr class="${s.leave === i ? 'leave' : ''}"><td>${s.names[s.basis[i - 1]]}</td>`;
+    for (let j = 1; j < T[i].length; j++) {
+      h += `<td class="${s.leave === i && s.enter === j ? 'pivot' : ''}">${fmt(T[i][j], 3)}</td>`;
+    }
+    h += `<td>${fmt(T[i][0], 3)}</td>`;
+    if (s.ratios) {
+      const r = s.ratios[i - 1];
+      h += `<td>${r ? `${fmt(r.num, 3)} / ${fmt(r.den, 3)} = ${fmt(r.r, 3)}` : '–'}</td>`;
+    }
+    h += '</tr>';
+  }
+  return h + '</tbody></table></div>';
+}
+
+function stepsCard(res) {
+  let h = '<div class="card"><h2>Các bước giải</h2>';
+  if (!res.steps.length) h += '<p class="hint">Không có bước biến đổi nào.</p>';
+  res.steps.forEach(s => {
+    const title = s.kind === 'optimal' ? `${s.label} · Bảng tối ưu` :
+                  s.kind === 'info' ? `${s.label} · Ghi chú` : `${s.label} · Bảng ${s.idx}`;
+    h += `<div class="step"><h4>${title}</h4><div class="note">${s.note || ''}</div>`;
+    if (s.kind !== 'info') h += tableauHTML(s);
+    h += '</div>';
+  });
+  return h + '</div>';
+}
+
+function resultBody(p, res) {
+  const sol = x => '<div class="sol">' + x.map((v, j) => `<div><span>x<sub>${j + 1}</sub></span><b>${fmt(v)}</b></div>`).join('') + '</div>';
+  switch (res.status) {
+    case 'infeasible':
+      return chip('bad', 'Bài toán vô nghiệm') + '<p>Miền khả thi rỗng: không có điểm nào thỏa mãn đồng thời tất cả các ràng buộc.</p>';
+    case 'unbounded':
+      return chip('warn', 'Bài toán không giới nội') +
+        `<p>Hàm mục tiêu không bị chặn: Z → <b>${p.type === 'max' ? '+∞' : '−∞'}</b>.</p>`;
+    case 'cycle':
+      return chip('bad', 'Không hội tụ') + '<p>Thuật toán không dừng sau quá nhiều bước lặp.</p>';
+    case 'invalid':
+      return chip('bad', 'Không áp dụng được') + `<p>${res.message}</p>`;
+    case 'optimal': {
+      const zline = `<p class="zval">Giá trị tối ưu: Z* = <b>${fmt(res.Z)}</b></p>`;
+      if (res.alt && res.alt.type === 'segment') {
+        return chip('ok', 'Có vô số nghiệm tối ưu') +
+          '<p>Tập nghiệm tối ưu là đoạn thẳng nối hai điểm:</p>' +
+          `<div class="formula">P₁ = ${vecStr(res.x)}<br>P₂ = ${vecStr(res.alt.x2)}</div>` +
+          '<div class="formula">x = (1 − t)·P₁ + t·P₂,  t ∈ [0, 1]</div>' + zline;
+      }
+      if (res.alt && res.alt.type === 'ray') {
+        return chip('ok', 'Có vô số nghiệm tối ưu') +
+          '<p>Tập nghiệm tối ưu là một tia:</p>' +
+          `<div class="formula">x = ${vecStr(res.x)} + t·${vecStr(res.alt.d)},  t ≥ 0</div>` + zline;
+      }
+      return chip('ok', 'Nghiệm tối ưu duy nhất') + sol(res.x) + zline;
+    }
+  }
+  return '';
+}
+
+const PALETTE = ['#ef4444', '#f59e0b', '#10b981', '#06b6d4', '#8b5cf6', '#ec4899', '#84cc16', '#f97316', '#14b8a6', '#6366f1'];
+
+function geoCard(p, res) {
+  const g = res.geo;
+  let h = '<div class="card"><h2>Phương pháp hình học</h2>';
+  h += '<h3>Các đỉnh khả thi</h3>';
+  if (!g.vertices.length) h += '<p class="hint">Không có đỉnh khả thi nào.</p>';
+  else {
+    h += '<div class="tbl-wrap"><table class="simple"><thead><tr><th>x₁</th><th>x₂</th><th>Z</th></tr></thead><tbody>';
+    const opt = [];
+    if (res.status === 'optimal') opt.push(res.x, ...(res.alt && res.alt.type === 'segment' ? [res.alt.x2] : []));
+    g.vertices.forEach(v => {
+      const isBest = res.status === 'optimal' && Math.abs(v.Z - res.Z) <= 1e-6 * (1 + Math.abs(res.Z));
+      h += `<tr class="${isBest ? 'best' : ''}"><td>${fmt(v.pt[0])}</td><td>${fmt(v.pt[1])}</td><td>${fmt(v.Z)}</td></tr>`;
+    });
+    h += '</tbody></table></div>';
+  }
+  h += '<h3>Đồ thị</h3><div class="chart-wrap"><canvas id="chart"></canvas></div><div id="legend" class="legend"></div>';
+  return h + '</div>';
+}
+
+function legendHTML(p) {
+  const sym = { '<=': '≤', '>=': '≥', '=': '=' };
+  let h = '';
+  p.A.forEach((row, i) => {
+    h += `<span><i style="background:${PALETTE[i % PALETTE.length]}"></i>${linExpr(row, ['x₁', 'x₂'])} ${sym[p.ops[i]]} ${fmt(p.b[i])}</span>`;
+  });
+  h += '<span><i class="box" style="background:#6366f1"></i>Miền khả thi</span>';
+  h += '<span><i class="dot" style="background:#2563eb"></i>Đỉnh khả thi</span>';
+  h += '<span><i class="dot" style="background:#dc2626"></i>Nghiệm tối ưu</span>';
+  return h;
+}
+
+function niceStep(r) {
+  const e = Math.pow(10, Math.floor(Math.log10(r))), f = r / e;
+  return (f < 1.5 ? 1 : f < 3.5 ? 2 : f < 7.5 ? 5 : 10) * e;
+}
+
+function drawChart(canvas, p, res) {
+  const g = res.geo;
+  const cs = getComputedStyle(document.documentElement);
+  const col = n => cs.getPropertyValue(n).trim();
+  const W = Math.max(280, canvas.parentElement.clientWidth);
+  const H = Math.round(Math.min(W * 0.8, 520));
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = W * dpr; canvas.height = H * dpr;
+  canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  const xs = [0], ys = [0];
+  const add = (x, y) => { if (isFinite(x) && isFinite(y) && Math.abs(x) < 1e6 && Math.abs(y) < 1e6) { xs.push(x); ys.push(y); } };
+  g.allPts.forEach(q => add(q[0], q[1]));
+  g.lines.forEach(l => {
+    if (Math.abs(l.a[0]) > EPS) add(l.b / l.a[0], 0);
+    if (Math.abs(l.a[1]) > EPS) add(0, l.b / l.a[1]);
+  });
+  if (res.status === 'optimal') add(res.x[0], res.x[1]);
+  let minx = Math.min(...xs), maxx = Math.max(...xs), miny = Math.min(...ys), maxy = Math.max(...ys);
+  const span = 4;
+  if (maxx - minx < span) { const c = (minx + maxx) / 2; minx = c - span / 2; maxx = c + span / 2; }
+  if (maxy - miny < span) { const c = (miny + maxy) / 2; miny = c - span / 2; maxy = c + span / 2; }
+  const px = (maxx - minx) * 0.2, py = (maxy - miny) * 0.2;
+  minx -= px; maxx += px; miny -= py; maxy += py;
+  const scale = Math.min(W / (maxx - minx), H / (maxy - miny));
+  const cx = (minx + maxx) / 2, cy = (miny + maxy) / 2;
+  const X = x => W / 2 + (x - cx) * scale, Y = y => H / 2 - (y - cy) * scale;
+  const invX = q => (q - W / 2) / scale + cx, invY = q => cy - (q - H / 2) / scale;
+  const vminx = invX(0), vmaxx = invX(W), vminy = invY(H), vmaxy = invY(0);
+
+  ctx.fillStyle = col('--surface'); ctx.fillRect(0, 0, W, H);
+  ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip();
+
+  // lưới
+  const step = niceStep((vmaxx - vminx) / 8);
+  ctx.font = '11px system-ui, sans-serif';
+  ctx.strokeStyle = col('--border'); ctx.fillStyle = col('--muted'); ctx.lineWidth = 1;
+  for (let k = Math.ceil(vminx / step); k * step <= vmaxx; k++) {
+    const v = k * step;
+    ctx.beginPath(); ctx.moveTo(X(v), 0); ctx.lineTo(X(v), H); ctx.stroke();
+    ctx.fillText(fmt(v, 2), X(v) + 3, H - 4);
+  }
+  for (let k = Math.ceil(vminy / step); k * step <= vmaxy; k++) {
+    const v = k * step;
+    ctx.beginPath(); ctx.moveTo(0, Y(v)); ctx.lineTo(W, Y(v)); ctx.stroke();
+    ctx.fillText(fmt(v, 2), 4, Y(v) - 3);
+  }
+
+  // miền khả thi
+  const st = 3;
+  ctx.fillStyle = 'rgba(99,102,241,0.22)';
+  for (let a = 0; a < W; a += st) {
+    for (let b = 0; b < H; b += st) {
+      if (feasiblePoint(p, [invX(a + st / 2), invY(b + st / 2)], 1e-9)) ctx.fillRect(a, b, st, st);
+    }
+  }
+
+  // trục
+  ctx.strokeStyle = col('--text'); ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(X(0), 0); ctx.lineTo(X(0), H); ctx.moveTo(0, Y(0)); ctx.lineTo(W, Y(0)); ctx.stroke();
+
+  const drawLine = (a, b, color, width, dash) => {
+    ctx.strokeStyle = color; ctx.lineWidth = width; ctx.setLineDash(dash || []);
+    ctx.beginPath();
+    if (Math.abs(a[1]) > 1e-12) {
+      ctx.moveTo(X(vminx), Y((b - a[0] * vminx) / a[1]));
+      ctx.lineTo(X(vmaxx), Y((b - a[0] * vmaxx) / a[1]));
+    } else {
+      const x = b / a[0];
+      ctx.moveTo(X(x), 0); ctx.lineTo(X(x), H);
+    }
+    ctx.stroke(); ctx.setLineDash([]);
+  };
+  p.A.forEach((row, i) => {
+    if (Math.abs(row[0]) > EPS || Math.abs(row[1]) > EPS) drawLine(row, p.b[i], PALETTE[i % PALETTE.length], 2);
+  });
+
+  if (res.status === 'optimal') {
+    if (Math.abs(p.c[0]) > EPS || Math.abs(p.c[1]) > EPS) drawLine(p.c, res.Z, '#dc2626', 1.5, [6, 5]);
+  }
+
+  // đỉnh
+  g.vertices.forEach(v => {
+    ctx.fillStyle = '#2563eb'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(X(v.pt[0]), Y(v.pt[1]), 5, 0, 7); ctx.fill(); ctx.stroke();
+  });
+
+  // nghiệm tối ưu
+  if (res.status === 'optimal') {
+    ctx.strokeStyle = '#dc2626'; ctx.lineWidth = 4; ctx.lineCap = 'round';
+    if (res.alt && res.alt.type === 'segment') {
+      ctx.beginPath(); ctx.moveTo(X(res.x[0]), Y(res.x[1])); ctx.lineTo(X(res.alt.x2[0]), Y(res.alt.x2[1])); ctx.stroke();
+    } else if (res.alt && res.alt.type === 'ray') {
+      const k = 1e4;
+      ctx.beginPath(); ctx.moveTo(X(res.x[0]), Y(res.x[1]));
+      ctx.lineTo(X(res.x[0] + k * res.alt.d[0]), Y(res.x[1] + k * res.alt.d[1])); ctx.stroke();
+    }
+    ctx.lineCap = 'butt';
+    const pts = [res.x].concat(res.alt && res.alt.type === 'segment' ? [res.alt.x2] : []);
+    pts.forEach(q => {
+      ctx.fillStyle = '#dc2626'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(X(q[0]), Y(q[1]), 7, 0, 7); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = col('--text'); ctx.font = 'bold 12px system-ui, sans-serif';
+      ctx.fillText(`(${fmt(q[0], 2)}, ${fmt(q[1], 2)})`, X(q[0]) + 10, Y(q[1]) - 10);
+    });
+  }
+  ctx.restore();
+}
+
+function renderResult(p, res) {
+  let h = '';
+  h += `<div class="card"><h2>Bài toán sau khi chuẩn hóa</h2><pre class="plain">${describeStd(res.std, p.type).join('\n')}</pre></div>`;
+  h += `<div class="card"><h2>Kết quả · ${METHOD_TITLE[res.method]}</h2>${resultBody(p, res)}</div>`;
+  h += res.method === 'geo' ? geoCard(p, res) : stepsCard(res);
+  $('results').innerHTML = h;
+  lastGeo = null;
+  if (res.method === 'geo') {
+    $('legend').innerHTML = legendHTML(p);
+    drawChart($('chart'), p, res);
+    lastGeo = { p, res };
+  }
+  $('results').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+/* ---------- Sự kiện ---------- */
+function rebuildFromSize() {
+  const st = captureState();
+  const n = clamp(parseInt($('nVars').value, 10), 2, 8);
+  const m = clamp(parseInt($('nCons').value, 10), 1, 10);
+  $('nVars').value = n; $('nCons').value = m;
+  buildForm(st, n, m);
+  refreshMethods();
+}
+
+function loadExample(i) {
+  const ex = EXAMPLES[i];
+  const n = ex.c.length, m = ex.A.length;
+  $('nVars').value = n; $('nCons').value = m; $('type').value = ex.type;
+  buildForm(ex, n, m);
+  selectedMethod = null;
+  refreshMethods();
+  $('results').innerHTML = '';
+  $('error').hidden = true;
+}
+
+function solve() {
+  $('error').hidden = true;
+  let p;
+  try { p = readProblem(true); }
+  catch (e) { $('error').textContent = e.message; $('error').hidden = false; return; }
+  const std = standardize(p);
+  const info = methodAvailability(p, std);
+  let method = selectedMethod;
+  if (!method || !info.avail[method]) method = info.rec[0];
+  renderResult(p, solveProblem(p, method));
+}
+
+function init() {
+  const sel = $('examples');
+  EXAMPLES.forEach((ex, i) => { const o = document.createElement('option'); o.value = i; o.textContent = ex.name; sel.appendChild(o); });
+  sel.addEventListener('change', () => { if (sel.value !== '') loadExample(parseInt(sel.value, 10)); sel.value = ''; });
+  $('nVars').addEventListener('change', rebuildFromSize);
+  $('nCons').addEventListener('change', rebuildFromSize);
+  $('type').addEventListener('change', refreshMethods);
+  $('inputCard').addEventListener('input', e => { if (e.target.classList.contains('num')) refreshMethods(); });
+  $('inputCard').addEventListener('change', e => {
+    if (e.target.name === 'method') selectedMethod = e.target.value;
+    else if (e.target.tagName === 'SELECT' && e.target.id !== 'examples') refreshMethods();
+  });
+  $('solveBtn').addEventListener('click', solve);
+  $('resetBtn').addEventListener('click', () => {
+    $('nVars').value = 2; $('nCons').value = 2;
+    buildForm({ c: [], A: [], ops: [], b: [], vt: [] }, 2, 2);
+    selectedMethod = null; refreshMethods();
+    $('results').innerHTML = ''; $('error').hidden = true;
+  });
+  let t;
+  const redraw = () => { clearTimeout(t); t = setTimeout(() => { if (lastGeo && $('chart')) drawChart($('chart'), lastGeo.p, lastGeo.res); }, 120); };
+  window.addEventListener('resize', redraw);
+  if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', redraw);
+  loadExample(0);
+}
+init();
+</script>
+</body>
+</html>
